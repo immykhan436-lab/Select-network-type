@@ -1,0 +1,22 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          JAR=$(ls $ANDROID_HOME/platforms/*/android.jar | sort -V | tail -1)
+          mkdir obj dex
+          javac -source 8 -target 8 -classpath $JAR -d obj MainActivity.java
+          $BT/d8 --min-api 26 --lib $JAR --output dex obj/net/menu/*.class
+          $BT/aapt2 link -I $JAR --manifest AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 35 --version-code 1 --version-name 1.0 -o app.apk
+          (cd dex && zip ../app.apk classes.dex)
+          $BT/zipalign -f 4 app.apk aligned.apk
+          keytool -genkeypair -keystore k.jks -storepass android -keypass android -alias a -keyalg RSA -keysize 2048 -validity 10000 -dname CN=me
+          $BT/apksigner sign --ks k.jks --ks-pass pass:android --out netmenu.apk aligned.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: netmenu
+          path: netmenu.apk
